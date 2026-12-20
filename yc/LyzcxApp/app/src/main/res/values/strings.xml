@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">小李钱包</string>
+    <string name="accessibility_service_description">仅在微信和支付宝支付结果页识别收支金额并自动记账，不会收集聊天或隐私信息。</string>
+</resources>
