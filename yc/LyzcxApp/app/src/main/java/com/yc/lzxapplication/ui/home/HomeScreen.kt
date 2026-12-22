@@ -1,5 +1,6 @@
 package com.yc.lzxapplication.ui.home
 
+import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,7 +11,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -26,7 +26,9 @@ import com.yc.lzxapplication.util.requestNotificationListenerRebind
 
 @Composable
 fun HomeScreen(
+    context: Context,
     currentView: String,
+    appDatabase: AppDatabase,
     openSearchView: () -> Unit,
     openNotificationView: () -> Unit,
     openHomeView: () -> Unit,
@@ -35,10 +37,7 @@ fun HomeScreen(
     openSettingView: () -> Unit
 ) {
 
-    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    // 单例数据库
-    val appDatabase = remember { AppDatabase.getInstance(context) }
 
     // 是否显示权限弹窗
     var showPermissionDialog by remember {

@@ -7,14 +7,10 @@ import android.util.Log
 import com.yc.lzxapplication.data.entity.EntryType
 import com.yc.lzxapplication.data.entity.Orders
 import com.yc.lzxapplication.data.entity.PayChannel
-import com.yc.lzxapplication.util.ensureAccessibilityServiceEnabled
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -25,13 +21,10 @@ class BillNotificationListenerService: NotificationListenerService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private var accessibilityWatchdog: Job? = null
-
     override fun onListenerConnected() {
         super.onListenerConnected()
         isConnected = true
         Log.i(TAG, "通知监听服务已连接")
-        startAccessibilityWatchdog()
     }
 
     override fun onListenerDisconnected() {
@@ -95,17 +88,6 @@ class BillNotificationListenerService: NotificationListenerService() {
         serviceScope.cancel()
     }
 
-    /** 借通知监听的常驻生命周期，定期检查并恢复被系统关闭的无障碍服务 */
-    private fun startAccessibilityWatchdog() {
-        if (accessibilityWatchdog?.isActive == true) return
-        accessibilityWatchdog = serviceScope.launch {
-            while (isActive) {
-                ensureAccessibilityServiceEnabled(applicationContext)
-                delay(ACCESSIBILITY_WATCHDOG_INTERVAL_MS)
-            }
-        }
-    }
-
     private fun parseBill(channel: PayChannel, parts: List<String>, postTime: Long): Orders? {
         val content = parts.joinToString(" ")
         // 过滤非账单通知（如普通聊天消息）
@@ -143,7 +125,6 @@ class BillNotificationListenerService: NotificationListenerService() {
 
     companion object {
         private const val TAG = "BillListener"
-        private const val ACCESSIBILITY_WATCHDOG_INTERVAL_MS = 60_000L
 
         /** 通知监听是否真的被系统绑定，用于区分写入设置成功但系统未生效的情况 */
         @Volatile

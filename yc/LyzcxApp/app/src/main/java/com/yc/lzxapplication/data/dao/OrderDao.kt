@@ -29,6 +29,22 @@ interface OrderDao {
     suspend fun insertAll(entries: List<Orders>)
 
     /**
+     * 按关键词搜索：匹配名称、描述、原始商家、账单 id 和金额
+     */
+    @Query(
+        """
+        SELECT * FROM orders
+        WHERE name LIKE '%' || :kw || '%'
+           OR description LIKE '%' || :kw || '%'
+           OR sourceRaw LIKE '%' || :kw || '%'
+           OR COALESCE(externalId, '') LIKE '%' || :kw || '%'
+           OR CAST(amount AS TEXT) LIKE '%' || :kw || '%'
+        ORDER BY timestamp DESC
+        """
+    )
+    fun search(kw: String): Flow<List<Orders>>
+
+    /**
      * 检查指定时间窗口内是否已存在同渠道、同类型、同金额的记录，避免通知与无障碍重复入库
      */
     @Query(

@@ -4,9 +4,6 @@
     <!--  添加网络权限  -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!--  用于自动恢复被系统关闭的无障碍服务，需通过 adb 授权  -->
-    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
-
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"

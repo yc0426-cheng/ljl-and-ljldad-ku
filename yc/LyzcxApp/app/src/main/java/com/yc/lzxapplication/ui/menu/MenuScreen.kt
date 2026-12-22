@@ -1,8 +1,5 @@
 package com.yc.lzxapplication.ui.menu
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,7 +10,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,20 +45,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import com.yc.lzxapplication.R
 import com.yc.lzxapplication.data.importer.BillCsvImporter
-import com.yc.lzxapplication.service.BillNotificationListenerService
 import com.yc.lzxapplication.style.MenuItem
-import com.yc.lzxapplication.util.canWriteSecureSettings
-import com.yc.lzxapplication.util.ensureAccessibilityServiceEnabled
+import com.yc.lzxapplication.ui.setup.SetupStepRow
+import com.yc.lzxapplication.ui.setup.SetupStepState
 import com.yc.lzxapplication.util.isAccessibilityServiceEnabled
 import com.yc.lzxapplication.util.isNotificationListenerEnabled
 import com.yc.lzxapplication.util.openAccessibilitySettings
 import com.yc.lzxapplication.util.openNotificationListenerSettings
-import com.yc.lzxapplication.util.tryEnableNotificationListener
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun MenuScreen(
@@ -85,12 +73,6 @@ fun MenuScreen(
             if (isAccessibilityServiceEnabled(context)) SetupStepState.ON else SetupStepState.OFF
         )
     }
-    var secureStep by remember {
-        mutableStateOf(
-            if (canWriteSecureSettings(context)) SetupStepState.ON else SetupStepState.OFF
-        )
-    }
-    var autoSetupRunning by remember { mutableStateOf(false) }
     var showSetupDialog by remember { mutableStateOf(false) }
 
     val refreshPermissionStates: () -> Unit = {
@@ -98,8 +80,6 @@ fun MenuScreen(
             if (isNotificationListenerEnabled(context)) SetupStepState.ON else SetupStepState.OFF
         accessibilityStep =
             if (isAccessibilityServiceEnabled(context)) SetupStepState.ON else SetupStepState.OFF
-        secureStep =
-            if (canWriteSecureSettings(context)) SetupStepState.ON else SetupStepState.OFF
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -110,55 +90,6 @@ fun MenuScreen(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    val copyGrantCommand: () -> Unit = {
-        val command = "adb shell pm grant ${context.packageName} " +
-            "android.permission.WRITE_SECURE_SETTINGS"
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("adb", command))
-        Toast.makeText(context, "命令已复制，执行后点「重新检测」", Toast.LENGTH_LONG).show()
-    }
-
-    // 一键开启：按依赖顺序依次执行，每步结果实时反映到弹窗
-    val runAutoSetup: () -> Unit = {
-        if (!autoSetupRunning) {
-            autoSetupRunning = true
-            coroutineScope.launch {
-                if (!canWriteSecureSettings(context)) {
-                    // 缺少写入权限时另外两项也无法自动完成，引导一次性的 adb 授权
-                    secureStep = SetupStepState.MANUAL
-                    notificationStep = SetupStepState.MANUAL
-                    accessibilityStep = SetupStepState.MANUAL
-                    copyGrantCommand()
-                } else {
-                    secureStep = SetupStepState.ON
-
-                    accessibilityStep = SetupStepState.RUNNING
-                    withContext(Dispatchers.IO) {
-                        ensureAccessibilityServiceEnabled(context)
-                    }
-                    delay(800.milliseconds)
-                    accessibilityStep = if (isAccessibilityServiceEnabled(context)) {
-                        SetupStepState.ON
-                    } else {
-                        SetupStepState.MANUAL
-                    }
-
-                    notificationStep = SetupStepState.RUNNING
-                    withContext(Dispatchers.IO) {
-                        tryEnableNotificationListener(context)
-                    }
-                    delay(1500.milliseconds)
-                    notificationStep = when {
-                        BillNotificationListenerService.isConnected -> SetupStepState.ON
-                        isNotificationListenerEnabled(context) -> SetupStepState.MANUAL
-                        else -> SetupStepState.OFF
-                    }
-                }
-                autoSetupRunning = false
-            }
-        }
     }
 
     val importCsvLauncher = rememberLauncherForActivityResult(
@@ -190,11 +121,11 @@ fun MenuScreen(
         // 设置条目栏
         LazyColumn(modifier = Modifier.weight(1f)) {
             item {
-                val enabledCount = listOf(notificationStep, accessibilityStep, secureStep)
+                val enabledCount = listOf(notificationStep, accessibilityStep)
                     .count { it == SetupStepState.ON }
                 MenuItem(
                     function = { showSetupDialog = true },
-                    description = "自动记账前置开关（$enabledCount/3 已开启）",
+                    description = "自动记账前置开关（$enabledCount/2 已开启）",
                     leftDrawable = R.drawable.settings,
                     rightDrawable = R.drawable.chevron_right
                 )
@@ -246,12 +177,8 @@ fun MenuScreen(
         AutoRecordSetupDialog(
             notificationStep = notificationStep,
             accessibilityStep = accessibilityStep,
-            secureStep = secureStep,
-            autoSetupRunning = autoSetupRunning,
             onOpenNotificationSettings = { openNotificationListenerSettings(context) },
             onOpenAccessibilitySettings = { openAccessibilitySettings(context) },
-            onCopyGrantCommand = copyGrantCommand,
-            onAutoSetup = runAutoSetup,
             onRefresh = refreshPermissionStates,
             onDismiss = { showSetupDialog = false }
         )
@@ -259,29 +186,19 @@ fun MenuScreen(
 }
 
 /**
- * 步骤状态：未开启 / 执行中 / 已开启 / 自动开启未成功需手动处理
- */
-private enum class SetupStepState { OFF, RUNNING, ON, MANUAL }
-
-/**
- * 自动记账前置开关弹窗：一键开启并逐项显示执行结果
+ * 自动记账前置开关弹窗：展示两项前置条件的状态并提供跳转入口
  */
 @Composable
 private fun AutoRecordSetupDialog(
     notificationStep: SetupStepState,
     accessibilityStep: SetupStepState,
-    secureStep: SetupStepState,
-    autoSetupRunning: Boolean,
     onOpenNotificationSettings: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
-    onCopyGrantCommand: () -> Unit,
-    onAutoSetup: () -> Unit,
     onRefresh: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val steps = listOf(notificationStep, accessibilityStep, secureStep)
-    val doneCount = steps.count { it == SetupStepState.ON }
-    val manualCount = steps.count { it == SetupStepState.MANUAL }
+    val doneCount = listOf(notificationStep, accessibilityStep)
+        .count { it == SetupStepState.ON }
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -298,11 +215,7 @@ private fun AutoRecordSetupDialog(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = when {
-                    autoSetupRunning -> "正在自动开启，已完成 $doneCount/3 项"
-                    manualCount > 0 -> "已完成 $doneCount/3 项，$manualCount 项需手动处理"
-                    else -> "已完成 $doneCount/3 项，全部完成后才能自动记录"
-                },
+                text = "已完成 $doneCount/2 项，全部完成后才能自动记录",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -326,24 +239,7 @@ private fun AutoRecordSetupDialog(
                 actionText = "去开启",
                 onAction = onOpenAccessibilitySettings
             )
-            SetupStepRow(
-                index = 3,
-                title = "写入安全设置权限",
-                description = "自动开启与掉线恢复依赖该权限",
-                state = secureStep,
-                doneText = "已授权",
-                actionText = "复制命令",
-                onAction = onCopyGrantCommand
-            )
 
-            Spacer(modifier = Modifier.height(12.dp))
-            Button(
-                onClick = onAutoSetup,
-                enabled = !autoSetupRunning,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (autoSetupRunning) "正在开启…" else "一键开启")
-            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onRefresh) {
                     Text("重新检测")
@@ -352,70 +248,6 @@ private fun AutoRecordSetupDialog(
                 TextButton(onClick = onDismiss) {
                     Text("关闭")
                 }
-            }
-        }
-    }
-}
-
-/**
- * 单个前置步骤行：左侧步骤说明，右侧显示执行状态或操作入口
- */
-@Composable
-private fun SetupStepRow(
-    index: Int,
-    title: String,
-    description: String,
-    state: SetupStepState,
-    doneText: String,
-    actionText: String,
-    onAction: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "$index. $title",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        when (state) {
-            SetupStepState.ON -> Text(
-                text = doneText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Medium
-            )
-
-            SetupStepState.RUNNING -> Text(
-                text = "执行中…",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            SetupStepState.OFF, SetupStepState.MANUAL -> TextButton(
-                onClick = onAction,
-                contentPadding = PaddingValues(horizontal = 8.dp),
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = if (state == SetupStepState.MANUAL) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    }
-                )
-            ) {
-                Text(text = actionText, style = MaterialTheme.typography.bodySmall)
             }
         }
     }

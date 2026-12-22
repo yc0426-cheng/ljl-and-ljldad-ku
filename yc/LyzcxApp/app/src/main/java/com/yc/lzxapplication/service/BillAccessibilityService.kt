@@ -163,7 +163,8 @@ class BillAccessibilityService : AccessibilityService() {
         }
 
         val isExpenseResult = EXPENSE_RESULT_KEYWORDS.any { joined.contains(it) }
-        val isIncomeResult = INCOME_RESULT_KEYWORDS.any { joined.contains(it) }
+        val incomeHit = INCOME_RESULT_KEYWORDS.firstOrNull { joined.contains(it) }
+        val isIncomeResult = incomeHit != null
         if (!isExpenseResult && !isIncomeResult) {
             return null
         }
@@ -179,7 +180,8 @@ class BillAccessibilityService : AccessibilityService() {
 
         Log.i(
             TAG,
-            "屏幕识别命中: channel=${channel.label}, type=${type.label}, name=$name, amount=$amount"
+            "屏幕识别命中: channel=${channel.label}, type=${type.label}, name=$name, amount=$amount, " +
+                "incomeHit=$incomeHit"
         )
 
         return Orders(
@@ -214,7 +216,13 @@ class BillAccessibilityService : AccessibilityService() {
             "请输入支付密码",
             "输入支付密码",
             "全部账单",
-            "月账单"
+            "月账单",
+            // 聊天页特征：历史红包/转账气泡里也带金额和"已收钱"，不能当结果页
+            "发送",
+            "按住 说话",
+            "按住说话",
+            "语音输入",
+            "聊天信息"
         )
 
         private val EXPENSE_RESULT_KEYWORDS = listOf(
@@ -235,12 +243,10 @@ class BillAccessibilityService : AccessibilityService() {
 
         private val INCOME_RESULT_KEYWORDS = listOf(
             "收款成功",
-            "已收款",
             "已存入零钱",
             "对方已退还",
             "退款成功",
-            "到账成功",
-            "已收钱"
+            "到账成功"
         )
     }
 }
