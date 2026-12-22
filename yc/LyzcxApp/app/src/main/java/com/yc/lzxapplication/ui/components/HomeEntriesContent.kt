@@ -229,7 +229,7 @@ private fun FilterDropdown(
  * 单条收支记录：渠道图标 + 类别 + 渠道/类型说明 + 金额
  */
 @Composable
-private fun EntryRow(item: Orders) {
+internal fun EntryRow(item: Orders) {
     val isIncome = item.type == EntryType.INCOME
 
     Row(
